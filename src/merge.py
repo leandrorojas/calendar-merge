@@ -277,8 +277,8 @@ ENV_LOG_LEVEL = "CALENDAR_MERGE_LOG_LEVEL"
 # See CLAUDE.md for why and for what it does not cover.
 DOWNLOAD_TIMEOUT_SECONDS = 30
 DOWNLOAD_CHUNK_BYTES = 64 * 1024
-# `DAVClient` has no timeout unless given one, so a stalled iCloud held a run exactly as the
-# feed did. It applies to each request, not to the run as a whole.
+# Set explicitly rather than left to niquests, whose defaults when none is given are 30 s for
+# reads and 120 s for writes and could change with it. It applies to each request, not to the run.
 CALDAV_TIMEOUT_SECONDS = DOWNLOAD_TIMEOUT_SECONDS
 
 # A probe that gives up sooner than the real call would turns a slow service into a dead
