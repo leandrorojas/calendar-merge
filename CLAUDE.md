@@ -426,6 +426,14 @@ fake without loosening the annotation to `Any`. The concrete import must come fr
 lazy-import map, which mypy reads as a variable rather than a type, so `caldav.DAVClient`
 as an annotation fails with "not valid as a type".
 
+**Zero-length source events are valid and are synced.** pyicloud's `EventObject` refuses
+`start == end`, so CalDAV adds go through `CalDavNewEvent` instead (`_event_to_add`). iCloud
+CalDAV stores `DTEND = DTSTART` and serves it back unchanged, so reconciliation matches it on
+the next run (checked live 2026-12-15). Two forms that look equivalent are traps: omitting
+`DTEND` is rejected with a bodiless 404, and `DURATION:PT0S` comes back as `DURATION:P0D` with
+no `DTEND`, which `_caldav_event_fields` drops, so the event would be added again every run. The
+pyicloud backend still rejects these events.
+
 **Reminder lists arrive from the same endpoint as calendars.** Six collections come back
 on this account and two advertise `VTODO` -- a `Reminders` list and a `Familia` list
 beside the real `Familia` calendar. `_event_calendars()` keeps only those supporting
@@ -461,10 +469,6 @@ Only exact matches collapse — overlapping and contained slots stay separate, b
 means choosing new bounds. Deduplication is per calendar, so two sources holding the same slot still
 contribute one event each under their own tags. Note `_reconcile_events` still preserves
 multiplicity if handed duplicates directly; the invariant comes from the parse step.
-
-**Events with no duration are dropped at parse time, with a log line.** iCloud rejects an add
-whose start is not before its end, and reconciliation offers the event again on every run, so a
-single zero-length event in the Parat feed failed that calendar on every run from 2026-12-14.
 
 **The recurrence anchor is skipped forward before expanding.** `rule.between()` iterates from
 `DTSTART` and discards everything earlier, so the cost tracks the anchor's *age*, not the window —

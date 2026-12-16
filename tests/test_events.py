@@ -956,27 +956,6 @@ class TestParseSourceEvents:
         assert events[0].start == utc(2026, 8, 12, 12, 0)
         assert events[0].end == utc(2026, 8, 12, 13, 0)
 
-    def test_zero_length_event_is_dropped_and_logged(self, quiet_terminal):
-        """Regression: iCloud rejects start == end, which failed the Parat calendar every run."""
-        events = parse(
-            [
-                {"start": "20260812T123000Z", "end": "20260812T123000Z"},
-                {"start": "20260812T140000Z", "end": "20260812T150000Z"},
-            ]
-        )
-
-        assert [(event.start, event.end) for event in events] == [(utc(2026, 8, 12, 14), utc(2026, 8, 12, 15))]
-        assert any("no duration at 2026-08-12T12:30:00+00:00" in line for line in quiet_terminal)
-
-    def test_event_ending_before_it_starts_is_dropped(self, quiet_terminal):
-        assert parse([{"start": "20260812T130000Z", "end": "20260812T120000Z"}]) == []
-
-    def test_zero_length_series_contributes_nothing(self, quiet_terminal):
-        events = parse([{"start": "20260804T090000Z", "end": "20260804T090000Z", "rrule": "FREQ=WEEKLY;BYDAY=TU"}])
-
-        assert events == []
-        assert sum("no duration" in line for line in quiet_terminal) == 4
-
     def test_source_events_have_no_title_or_raw_event(self):
         # Titles are assigned later, from the source-calendar config.
         events = parse([{"start": "20260812T120000Z", "end": "20260812T130000Z"}])
