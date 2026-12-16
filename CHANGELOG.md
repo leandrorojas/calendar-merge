@@ -4,6 +4,19 @@ All notable changes to this project will be documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are
 tagged in git.
 
+## [v0.1.23] — 2026-12-16
+
+### Changed
+
+- **Dependency updates:** caldav 3.7.0, python-dateutil 4.0.0, icalendar 7.3.3, click 8.5.1
+  and pyyaml 6.0.4; for development, ruff 0.17.7, mypy 2.4.1, pytest 9.2.0 and pre-commit 4.7.0.
+  caldav 3.7.0 was checked live against iCloud: it reads the same calendars and events as
+  3.3.0, and adding and deleting events still works. It now trims trailing spaces from event
+  titles on read, so a source tag must not end in one (see CLAUDE.md). python-dateutil 4.0
+  passes the recurrence equivalence tests.
+- **pyicloud stays at 2.6.5.** 2026.12.1 removed the method the 2FA guard patches, so moving
+  it needs that code reworked first.
+
 ## [v0.1.22] — 2026-12-16
 
 ### Fixed
