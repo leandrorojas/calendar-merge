@@ -4,6 +4,39 @@ All notable changes to this project will be documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are
 tagged in git.
 
+## [v0.1.20] — 2026-12-16
+
+### Security
+
+- **certifi 2026.10.19** drops the emSign root certificates whose intermediate CA keys were
+  compromised (critical). Every HTTPS call the merge makes trusts this bundle.
+- **urllib3 2.8.0** and **dnspython 2.9.2** fix high-severity alerts in transitive runtime
+  dependencies.
+- **filelock 4.3.0** and **virtualenv 21.14.9** fix alerts in development tooling only.
+
+## [v0.1.19] — 2026-12-16
+
+### Fixed
+
+- **A source event with no duration failed its calendar on every run.** pyicloud's
+  `EventObject` refuses an event that starts and ends at the same moment, so from
+  2026-12-14 one such event in the Parat feed failed `source-calendar-2` and sent an alert
+  on every run. Such events are valid, and CalDAV adds now write them with
+  `DTEND = DTSTART`, which iCloud stores and returns unchanged. An event that ends before
+  it starts is still refused. The pyicloud backend still rejects zero-length events.
+- **A stalled feed download no longer holds a run for minutes.** `urlretrieve` had no
+  timeout, so from 2026-11-12 a stalled Outlook feed made the fifteen-minute runs overlap.
+  Each download now has a soft 30-second bound, and a body shorter than its
+  `Content-Length` is an error.
+- **The Telegram bot is released with `shutdown()` instead of `close()`.** `Bot.close` is
+  the Bot API method that closes the bot on the server, and it answers 429 for ten minutes
+  after launch.
+
+### Changed
+
+- **The pyfangs dependency is gone.** The parts `merge.py` used now live in the module.
+- Dependency updates: click 8.5.0. pyicloud stays at 2.6.5.
+
 ## [v0.1.18] — 2026-08-31
 
 ### Added
