@@ -4,6 +4,23 @@ All notable changes to this project will be documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are
 tagged in git.
 
+## [v0.1.22] — 2026-12-16
+
+### Fixed
+
+- **A CalDAV timeout alerts once, not on every run.** The failure alert quoted the timeout's
+  own message, which names connect or read and carries a per-process object address, so each
+  run read as a new cause. Any timeout in the cause chain now reads `timed out`.
+- **A stall while listing calendars is reported as a timeout.** Listing swallowed it as a
+  missing property, so each collection waited the full timeout and the run ended in a
+  misleading "Destination calendar not found".
+
+### Changed
+
+- **The CalDAV timeout is set explicitly to 30 s per request.** niquests already applied 30 s
+  to reads and 120 s to writes when none was given; this pins the read bound and shortens
+  writes. Measured live, the slowest CalDAV request takes 0.6 s.
+
 ## [v0.1.21] — 2026-12-16
 
 ### Added
