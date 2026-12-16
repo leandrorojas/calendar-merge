@@ -315,6 +315,24 @@ The CalDAV client is bounded the same way (`CALDAV_TIMEOUT_SECONDS`): `DAVClient
 unless given a `timeout`, so a stalled iCloud would hold a run as the Outlook feed did. It applies
 to each request, not to the run, so it is soft in the same sense.
 
+**Every run probes its services first, and `--check` runs only that.** The goal is to name a dead
+service in one line instead of a chained download error, and to stop a run that cannot work.
+Telegram unusable does not stop the merge, because it is only the alert channel. The probe waits
+as long as the download does on purpose: one that gave up sooner would turn a slow feed into a dead
+one and skip its source. Its bound is soft, like the download's (see `BACKLOG.md`).
+
+Traps:
+- **A timeout reads "timed out" however it surfaces.** The failure alert compares causes as text,
+  and a stall fails at connect or mid-read depending on the run. `_is_timeout` matches by class
+  name because niquests, which CalDAV uses, is not a declared dependency.
+- **Reports never carry the feed URL or the bot token.** The feed URLs are secrets and some
+  exceptions repeat them; a Telegram error can carry a URL holding the token. Details are the
+  HTTP status, the transport's reason or the exception type, never `str(err)`.
+- **pyicloud is not probed.** Its constructor signs in and can start a 2FA prompt, so the
+  iCloud check is `skipped` there and blind on the fallback backend.
+- **`tests/conftest.py` stubs `_run_preflight` for every test.** Without it any test reaching
+  `main()` makes real requests; `tests/test_preflight.py` captures the real function at import.
+
 **One source calendar's failure does not cost the calendars after it.** `_process_all_source_calendars`
 catches `YamlError` as its *termination signal* — a missing section is how it learns the list
 has ended, which is why that handler must stay ahead of the one below it. Every other exception
@@ -429,6 +447,15 @@ fake without loosening the annotation to `Any`. The concrete import must come fr
 `caldav.davclient`, not `caldav`: the package resolves public names through a PEP 562
 lazy-import map, which mypy reads as a variable rather than a type, so `caldav.DAVClient`
 as an annotation fails with "not valid as a type".
+
+**Zero-length source events are valid and are synced.** pyicloud's `EventObject` refuses
+`start == end`, so CalDAV adds go through `CalDavNewEvent` instead (`_event_to_add`). iCloud
+CalDAV stores `DTEND = DTSTART` and serves it back unchanged, so reconciliation matches it on
+the next run (checked live 2026-12-15). Two forms that look equivalent are traps: omitting
+`DTEND` is rejected with a bodiless 404, and `DURATION:PT0S` comes back as `DURATION:P0D` with
+no `DTEND`, which `_caldav_event_fields` drops, so the event would be added again every run. A
+zero-length event exactly on the search start is still returned, although RFC 4791 says it should
+not match (also checked live). The pyicloud backend still rejects these events.
 
 **Reminder lists arrive from the same endpoint as calendars.** Six collections come back
 on this account and two advertise `VTODO` -- a `Reminders` list and a `Familia` list
@@ -640,7 +667,7 @@ SMS, the class patch in `_disable_automatic_2fa_requests` is not holding.
 
 - `python-telegram-bot` (22.8) — behind `TelegramNotifier`. A `Bot` is released with `shutdown()`, never `close()`: `Bot.close` is the Bot API method that closes the bot on the server, and Telegram answers it with 429 for the first ten minutes after launch, which replaces the real error. Not confirmed against a live failure. `Bot.initialize()` calls getMe, and a rejected token raises `InvalidToken` with the token in its message, so `TelegramNotifier._open_bot` replaces it; anything that logs a Telegram error must not print that original.
 - `pyyaml` — behind `YamlHelper`.
-- `uv.lock`: a newer local uv rewrites its `revision` line with no dependency change, and a host running an older uv may not read it. Check `git diff uv.lock` before committing and restore the line.
+- `uv.lock`: a newer local uv rewrites its `revision` line with no dependency change, and a host running an older uv may not read it. Check `git diff uv.lock` before committing and restore the line. Dependabot's uv does the same on every lockfile PR, and CI passes either way, so check line 2 on `main` before tagging a release.
 - `pyicloud` (2.6.5) — iCloud API (calendar service, HSA2 2FA via trusted-device bridge)
 - `icalendar` — ICS file parsing
 - `click` — used for interactive 2FA prompts. Declared directly in `pyproject.toml`: it used to arrive transitively via pyicloud, which dropped it in 2.6.5, so `import click` broke the moment that bump was attempted.
