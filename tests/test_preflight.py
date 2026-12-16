@@ -187,15 +187,18 @@ class TestICloudCheck:
 
         assert (check.state, check.detail) == (ServiceState.rejected, "credentials refused")
 
-    def test_any_other_failure_is_down_and_keeps_the_cause(self, monkeypatch, fake_dav):
+    def test_any_other_failure_is_down_and_reads_the_same_every_run(self, monkeypatch, fake_dav):
+        """Regression: niquests puts an object address in the message, which differs per process."""
         monkeypatch.setenv(merge.ENV_ICLOUD_APP_PASSWORD, "pw")
         monkeypatch.setenv(merge.ENV_ICLOUD_USER, "me@example.test")
-        fake_dav.error = ConnectionError("no route to host")
+        checks = []
+        for address in ("0x10e24fe00", "0x10da0be00"):
+            fake_dav.error = ConnectionError(
+                f"Failed to establish a new connection: <HTTPConnection object at {address}>"
+            )
+            checks.append(merge._check_icloud())
 
-        check = merge._check_icloud()
-
-        assert check.state is ServiceState.down
-        assert "no route to host" in check.detail
+        assert {(check.state, check.detail) for check in checks} == {(ServiceState.down, "ConnectionError")}
 
     def test_a_connect_and_a_read_timeout_read_the_same(self, monkeypatch, fake_dav):
         """Different text per run would make the failure alert fire again every time."""

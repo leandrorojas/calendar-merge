@@ -2336,7 +2336,9 @@ def _check_icloud() -> ServiceCheck:
     except AuthorizationError:
         return ServiceCheck(ICLOUD_SERVICE_NAME, ServiceState.rejected, "credentials refused")
     except Exception as err:
-        detail = TIMED_OUT if _is_timeout(err) else _describe_error(err)
+        # The type, not str(err): niquests puts a per-process object address in a refused
+        # connection's message, so the failure alert would read a new cause every run.
+        detail = TIMED_OUT if _is_timeout(err) else type(err).__name__
         return ServiceCheck(ICLOUD_SERVICE_NAME, ServiceState.down, detail)
     return ServiceCheck(ICLOUD_SERVICE_NAME, ServiceState.up)
 
