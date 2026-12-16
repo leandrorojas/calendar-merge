@@ -431,8 +431,9 @@ as an annotation fails with "not valid as a type".
 CalDAV stores `DTEND = DTSTART` and serves it back unchanged, so reconciliation matches it on
 the next run (checked live 2026-12-15). Two forms that look equivalent are traps: omitting
 `DTEND` is rejected with a bodiless 404, and `DURATION:PT0S` comes back as `DURATION:P0D` with
-no `DTEND`, which `_caldav_event_fields` drops, so the event would be added again every run. The
-pyicloud backend still rejects these events.
+no `DTEND`, which `_caldav_event_fields` drops, so the event would be added again every run. A
+zero-length event exactly on the search start is still returned, although RFC 4791 says it should
+not match (also checked live). The pyicloud backend still rejects these events.
 
 **Reminder lists arrive from the same endpoint as calendars.** Six collections come back
 on this account and two advertise `VTODO` -- a `Reminders` list and a `Familia` list
