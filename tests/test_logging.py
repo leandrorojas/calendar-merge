@@ -78,6 +78,37 @@ class TestDescribeError:
 
         assert described == "Unable to load events from iCloud (KeyError: 'dsInfo')"
 
+    def test_a_timeout_reads_the_same_however_it_surfaces(self):
+        """Regression: a CalDAV timeout's message names connect or read and carries an object address,
+        so the alert read as a new cause every run and repeated every 15 minutes."""
+
+        class ConnectTimeout(TimeoutError):
+            pass
+
+        class ReadTimeout(TimeoutError):
+            pass
+
+        described = set()
+        for cause in (
+            ConnectTimeout("<HTTPConnection object at 0x10c467e00>: connect timeout=30"),
+            ReadTimeout("<HTTPConnection object at 0x10da0be00>: read timeout=30"),
+            ConnectionError(ReadTimeout("Read timed out.")),
+        ):
+            err = RuntimeError("Unable to load events from iCloud")
+            err.__cause__ = cause
+            described.add(merge._describe_error(err))
+
+        assert described == {"Unable to load events from iCloud (timed out)"}
+
+    def test_causes_above_a_timeout_are_kept(self):
+        timeout = TimeoutError("connect timeout=30")
+        middle = OSError("fetch failed")
+        middle.__cause__ = timeout
+        err = RuntimeError("Unable to load events from iCloud")
+        err.__cause__ = middle
+
+        assert merge._describe_error(err) == "Unable to load events from iCloud (OSError: fetch failed <- timed out)"
+
     def test_reproduces_the_2026_08_18_outage_alert(self):
         """The alert that was unreadable: an Apple 500 behind a wrapper."""
 

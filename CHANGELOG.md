@@ -4,6 +4,85 @@ All notable changes to this project will be documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are
 tagged in git.
 
+## [v0.1.23] — 2026-12-16
+
+### Changed
+
+- **Dependency updates:** caldav 3.7.0, python-dateutil 4.0.0, icalendar 7.3.3, click 8.5.1
+  and pyyaml 6.0.4; for development, ruff 0.17.7, mypy 2.4.1, pytest 9.2.0 and pre-commit 4.7.0.
+  caldav 3.7.0 was checked live against iCloud: it reads the same calendars and events as
+  3.3.0, and adding and deleting events still works. It now trims trailing spaces from event
+  titles on read, so a source tag must not end in one (see CLAUDE.md). python-dateutil 4.0
+  passes the recurrence equivalence tests.
+- **pyicloud stays at 2.6.5.** 2026.12.1 removed the method the 2FA guard patches, so moving
+  it needs that code reworked first.
+
+## [v0.1.22] — 2026-12-16
+
+### Fixed
+
+- **A CalDAV timeout alerts once, not on every run.** The failure alert quoted the timeout's
+  own message, which names connect or read and carries a per-process object address, so each
+  run read as a new cause. Any timeout in the cause chain now reads `timed out`.
+- **A stall while listing calendars is reported as a timeout.** Listing swallowed it as a
+  missing property, so each collection waited the full timeout and the run ended in a
+  misleading "Destination calendar not found".
+
+### Changed
+
+- **The CalDAV timeout is set explicitly to 30 s per request.** niquests already applied 30 s
+  to reads and 120 s to writes when none was given; this pins the read bound and shortens
+  writes. Measured live, the slowest CalDAV request takes 0.6 s.
+
+## [v0.1.21] — 2026-12-16
+
+### Added
+
+- **Every run checks its services first, and `calendar-merge --check` runs only that.**
+  iCloud, Telegram and every feed are checked side by side, each reporting `up`, `down`,
+  `rejected` or `skipped`, so a dead service is named in one line instead of a chained
+  download error. iCloud unusable stops the run before sign-in. A dead feed fails only its
+  own source, and the others still sync. Telegram unusable is only logged, because it is
+  just the alert channel. `--check` merges nothing and exits 1 if any service is unusable.
+
+  Each check waits 30 s, as long as a feed download. A timeout reads `timed out` however it
+  surfaces, and a failure is described by its type, so an outage alerts once rather than on
+  every run. Reports never carry a feed URL or the bot token. On the pyicloud backend iCloud
+  is `skipped`, because signing in there can start a 2FA prompt.
+
+## [v0.1.20] — 2026-12-16
+
+### Security
+
+- **certifi 2026.10.19** drops the emSign root certificates whose intermediate CA keys were
+  compromised (critical). Every HTTPS call the merge makes trusts this bundle.
+- **urllib3 2.8.0** and **dnspython 2.9.2** fix high-severity alerts in transitive runtime
+  dependencies.
+- **filelock 4.3.0** and **virtualenv 21.14.9** fix alerts in development tooling only.
+
+## [v0.1.19] — 2026-12-16
+
+### Fixed
+
+- **A source event with no duration failed its calendar on every run.** pyicloud's
+  `EventObject` refuses an event that starts and ends at the same moment, so from
+  2026-12-14 one such event in the Parat feed failed `source-calendar-2` and sent an alert
+  on every run. Such events are valid, and CalDAV adds now write them with
+  `DTEND = DTSTART`, which iCloud stores and returns unchanged. An event that ends before
+  it starts is still refused. The pyicloud backend still rejects zero-length events.
+- **A stalled feed download no longer holds a run for minutes.** `urlretrieve` had no
+  timeout, so from 2026-11-12 a stalled Outlook feed made the fifteen-minute runs overlap.
+  Each download now has a soft 30-second bound, and a body shorter than its
+  `Content-Length` is an error.
+- **The Telegram bot is released with `shutdown()` instead of `close()`.** `Bot.close` is
+  the Bot API method that closes the bot on the server, and it answers 429 for ten minutes
+  after launch.
+
+### Changed
+
+- **The pyfangs dependency is gone.** The parts `merge.py` used now live in the module.
+- Dependency updates: click 8.5.0. pyicloud stays at 2.6.5.
+
 ## [v0.1.18] — 2026-08-31
 
 ### Added
