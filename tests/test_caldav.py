@@ -544,3 +544,10 @@ class TestZeroLengthEvents:
         event = merge._event_to_add(object(), "guid", "title", self.MOMENT, end)
 
         assert isinstance(event, EventObject)
+
+    def test_caldav_still_refuses_an_event_that_ends_before_it_starts(self):
+        service = merge.CalDavCalendarService(FakeDavClient([FakeDavCalendar("https://x/fam/")]))
+        earlier = datetime(2026, 12, 15, 11, 30, tzinfo=UTC)
+
+        with pytest.raises(ValueError, match="must not be after"):
+            merge._event_to_add(service, "https://x/fam/", "title", self.MOMENT, earlier)

@@ -1709,6 +1709,9 @@ def _event_to_add(calendar_service, pguid: str, title: str | None, start: dateti
     so reconciliation matches it on the next run. The pyicloud backend still refuses them.
     """
     if isinstance(calendar_service, CalDavCalendarService):
+        # Keep the half of EventObject's check that still holds: an event cannot end before it starts.
+        if end < start:
+            raise ValueError(f"start_date ({start}) must not be after end_date ({end})")
         return CalDavNewEvent(pguid=pguid, title=title, start_date=start, end_date=end)
     return EventObject(pguid=pguid, title=title, start_date=start, end_date=end)
 
