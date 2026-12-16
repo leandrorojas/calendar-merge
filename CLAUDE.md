@@ -311,6 +311,34 @@ compared with `Content-Length` because `urlretrieve` did and `read` does not; wi
 feed reaches the parser, and only the parser's strictness stands between a partial calendar and
 deleting the missing events from iCloud. What the bound leaves open is in `BACKLOG.md`.
 
+The CalDAV client is bounded the same way (`CALDAV_TIMEOUT_SECONDS`), set explicitly. Without it
+niquests already caps reads at 30 s and writes at 120 s, so this pins the read bound against a
+niquests change and shortens writes; it never removed an unbounded hang. It applies to each
+request, not to the run, so it is soft in the same sense. A timeout must not be swallowed as a
+missing property while listing calendars (`_event_calendars`, `_caldav_calendar_name`): that cost
+each collection the full wait and ended in a misleading "Destination calendar not found". Measured live on 2026-12-16 over
+the real window: the slowest search took 0.6 s and listing the calendars 3.3 s in total, so 30 s
+is about fifty times the slowest request. A timeout is rendered as `timed out` in the failure
+alert too (`_describe_error`), not only in the preflight checks.
+
+**Every run probes its services first, and `--check` runs only that.** The goal is to name a dead
+service in one line instead of a chained download error, and to stop a run that cannot work.
+Telegram unusable does not stop the merge, because it is only the alert channel. The probe waits
+as long as the download does on purpose: one that gave up sooner would turn a slow feed into a dead
+one and skip its source. Its bound is soft, like the download's (see `BACKLOG.md`).
+
+Traps:
+- **A timeout reads "timed out" however it surfaces.** The failure alert compares causes as text,
+  and a stall fails at connect or mid-read depending on the run. `_is_timeout` matches by class
+  name because niquests, which CalDAV uses, is not a declared dependency.
+- **Reports never carry the feed URL or the bot token.** The feed URLs are secrets and some
+  exceptions repeat them; a Telegram error can carry a URL holding the token. Details are the
+  HTTP status, the transport's reason or the exception type, never `str(err)`.
+- **pyicloud is not probed.** Its constructor signs in and can start a 2FA prompt, so the
+  iCloud check is `skipped` there and blind on the fallback backend.
+- **`tests/conftest.py` stubs `_run_preflight` for every test.** Without it any test reaching
+  `main()` makes real requests; `tests/test_preflight.py` captures the real function at import.
+
 **One source calendar's failure does not cost the calendars after it.** `_process_all_source_calendars`
 catches `YamlError` as its *termination signal* — a missing section is how it learns the list
 has ended, which is why that handler must stay ahead of the one below it. Every other exception
@@ -443,6 +471,11 @@ a reminders list is otherwise offered as a destination, and here only a trailing
 sign in its display name kept it from colliding. A collection that cannot report its
 components is kept -- dropping it would hide every calendar on a server that does not
 publish the property, and searching one too many is the cheaper mistake.
+
+**caldav 3.7.0 trims trailing spaces from `SUMMARY` on read.** The merge finds its own events
+by exact title (`event.title == source_tag`), so a source tag ending in a space would never match
+what it wrote and would add a duplicate on every run. None does today (checked 2026-12-16). Keep
+`tag`, `title` and `source` in `config.yaml` free of leading and trailing spaces.
 
 **`destination_calendar` names where the merge writes.** Without it the destination is
 whichever collection the provider returns first, which is nobody's decision: this account
@@ -645,7 +678,7 @@ SMS, the class patch in `_disable_automatic_2fa_requests` is not holding.
 
 - `python-telegram-bot` (22.8) — behind `TelegramNotifier`. A `Bot` is released with `shutdown()`, never `close()`: `Bot.close` is the Bot API method that closes the bot on the server, and Telegram answers it with 429 for the first ten minutes after launch, which replaces the real error. Not confirmed against a live failure. `Bot.initialize()` calls getMe, and a rejected token raises `InvalidToken` with the token in its message, so `TelegramNotifier._open_bot` replaces it; anything that logs a Telegram error must not print that original.
 - `pyyaml` — behind `YamlHelper`.
-- `uv.lock`: a newer local uv rewrites its `revision` line with no dependency change, and a host running an older uv may not read it. Check `git diff uv.lock` before committing and restore the line.
+- `uv.lock`: a newer local uv rewrites its `revision` line with no dependency change, and a host running an older uv may not read it. Check `git diff uv.lock` before committing and restore the line. Dependabot's uv does the same on every lockfile PR, and CI passes either way, so check line 2 on `main` before tagging a release.
 - `pyicloud` (2.6.5) — iCloud API (calendar service, HSA2 2FA via trusted-device bridge)
 - `icalendar` — ICS file parsing
 - `click` — used for interactive 2FA prompts. Declared directly in `pyproject.toml`: it used to arrive transitively via pyicloud, which dropped it in 2.6.5, so `import click` broke the moment that bump was attempted.
