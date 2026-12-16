@@ -1644,7 +1644,22 @@ def _parse_source_events(
         parsed = _parse_single_event(file_event, skip_days, utc_today_bod, utc_cut_off_date)
         if parsed is not None:
             events.append(parsed)
-    return _deduplicate_event_slots(events)
+    return _deduplicate_event_slots(_drop_zero_length_events(events))
+
+
+def _drop_zero_length_events(events: list[MergeEvent]) -> list[MergeEvent]:
+    """Drop events that do not end after they start, logging each one.
+
+    iCloud rejects such an event on add, and since reconciliation offers it again on
+    every run, a single one used to fail its whole source calendar on every run.
+    """
+    kept: list[MergeEvent] = []
+    for event in events:
+        if event.end > event.start:
+            kept.append(event)
+        else:
+            print_step(TAG_CALENDAR_MERGE, f"skipped an event with no duration at {event.start.isoformat()}")
+    return kept
 
 
 def _is_missing_event_error(err: BaseException) -> bool:

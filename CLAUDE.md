@@ -462,6 +462,10 @@ means choosing new bounds. Deduplication is per calendar, so two sources holding
 contribute one event each under their own tags. Note `_reconcile_events` still preserves
 multiplicity if handed duplicates directly; the invariant comes from the parse step.
 
+**Events with no duration are dropped at parse time, with a log line.** iCloud rejects an add
+whose start is not before its end, and reconciliation offers the event again on every run, so a
+single zero-length event in the Parat feed failed that calendar on every run from 2026-12-14.
+
 **The recurrence anchor is skipped forward before expanding.** `rule.between()` iterates from
 `DTSTART` and discards everything earlier, so the cost tracks the anchor's *age*, not the window —
 and Outlook anchors a series at its creation date, so that gap is routinely years.
