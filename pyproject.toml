@@ -22,7 +22,7 @@ dependencies = [
     # imports pyicloud.services.calendar at module level, so the ModuleNotFoundError
     # takes down the CalDAV path too, not just the pyicloud fallback it affects in
     # name. Reported upstream; lift the pin once a release carries the fix.
-    "pyicloud==2026.12.1",
+    "pyicloud==2.6.5",
     "caldav>=3.7.0",
 ]
 
