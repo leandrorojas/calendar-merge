@@ -66,11 +66,15 @@ class FakeDavCalendar:
         self.searched: dict | None = None
 
     def get_supported_components(self):
+        if isinstance(self._components_raises, BaseException):
+            raise self._components_raises
         if self._components_raises:
             raise RuntimeError("server does not publish supported-calendar-component-set")
         return self._components
 
     def get_display_name(self):
+        if isinstance(self._name_raises, BaseException):
+            raise self._name_raises
         if self._name_raises:
             raise RuntimeError("no displayname property")
         return self._name
@@ -597,3 +601,25 @@ class TestZeroLengthEvents:
 
         with pytest.raises(ValueError, match="must not be after"):
             merge._event_to_add(service, "https://x/fam/", "title", self.MOMENT, earlier)
+
+
+class TestListingStallsAreTimeouts:
+    """Regression: a stall while listing was swallowed as a missing property.
+
+    Each collection then waited the full timeout, and the run failed with a misleading
+    "Destination calendar not found" naming collection URLs.
+    """
+
+    def test_a_stalled_display_name_reaches_the_caller(self):
+        calendar = FakeDavCalendar("https://x/fam/", name_raises=TimeoutError("read timeout=30"))
+        service = merge.CalDavCalendarService(FakeDavClient([calendar]))
+
+        with pytest.raises(TimeoutError):
+            service.get_calendars()
+
+    def test_a_stalled_component_probe_reaches_the_caller(self):
+        calendar = FakeDavCalendar("https://x/fam/", components_raises=TimeoutError("read timeout=30"))
+        service = merge.CalDavCalendarService(FakeDavClient([calendar]))
+
+        with pytest.raises(TimeoutError):
+            service.get_calendars()

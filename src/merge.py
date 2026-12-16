@@ -1936,7 +1936,11 @@ class CalDavCalendarService:
         for calendar in self._principal.calendars():
             try:
                 components = calendar.get_supported_components()
-            except Exception:
+            except Exception as err:
+                # A stall is not "does not say": swallowing it costs every collection the full
+                # timeout and turns the outage into a misleading destination-not-found error.
+                if _is_timeout(err):
+                    raise
                 components = None
             if components is None or ICS_TAG_VEVENT in components:
                 keep.append(calendar)
@@ -1993,7 +1997,10 @@ def _caldav_calendar_name(calendar) -> str:
     """A collection's display name, falling back to whatever it can be called."""
     try:
         name = calendar.get_display_name()
-    except Exception:
+    except Exception as err:
+        # See `_event_calendars`: a stall must reach the alert as a timeout.
+        if _is_timeout(err):
+            raise
         name = None
     return str(name or getattr(calendar, "name", "") or calendar.url)
 
