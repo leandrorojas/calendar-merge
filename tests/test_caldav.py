@@ -513,10 +513,12 @@ class TestAuthenticateCalDav:
         server.bind(("127.0.0.1", 0))
         server.listen(1)
         stop = threading.Event()
+        received = threading.Event()
 
         def serve():
             conn, _ = server.accept()
             conn.recv(4096)
+            received.set()
             stop.wait(6)  # bounded, so a regression fails after a few seconds instead of hanging
             conn.close()
 
@@ -530,7 +532,7 @@ class TestAuthenticateCalDav:
         started = time.monotonic()
 
         try:
-            with pytest.raises(RuntimeError, match="Unable to start iCloud CalDAV service"):
+            with pytest.raises(RuntimeError, match="Unable to start iCloud CalDAV service") as caught:
                 merge._authenticate_caldav("someone@example.com", "abcd-efgh")
             elapsed = time.monotonic() - started
         finally:
@@ -538,6 +540,9 @@ class TestAuthenticateCalDav:
             thread.join(timeout=5)
             server.close()
 
+        # Without these, a connection that failed before reaching the server would pass too.
+        assert received.is_set(), "the request never reached the stalled server"
+        assert merge._is_timeout(caught.value.__cause__), f"not a timeout: {caught.value.__cause__!r}"
         assert elapsed < 5
 
     def test_a_rejected_password_is_wrapped_with_its_cause(self, monkeypatch, quiet_terminal):
