@@ -1690,6 +1690,32 @@ def _sync_events_to_icloud(
     return outcome
 
 
+@dataclass(frozen=True)
+class CalDavNewEvent:
+    """An event to create over CalDAV: the fields `_build_ics_event` writes."""
+
+    pguid: str
+    title: str | None
+    start_date: datetime
+    end_date: datetime
+
+
+def _event_to_add(calendar_service, pguid: str, title: str | None, start: datetime, end: datetime):
+    """The event object the backend's `add_event` takes.
+
+    CalDAV gets its own type because pyicloud's `EventObject` refuses an event that
+    starts and ends at the same moment, and source feeds carry those. iCloud CalDAV
+    stores `DTEND = DTSTART` and serves it back unchanged (checked live 2026-12-15),
+    so reconciliation matches it on the next run. The pyicloud backend still refuses them.
+    """
+    if isinstance(calendar_service, CalDavCalendarService):
+        # Keep the half of EventObject's check that still holds: an event cannot end before it starts.
+        if end < start:
+            raise ValueError(f"start_date ({start}) must not be after end_date ({end})")
+        return CalDavNewEvent(pguid=pguid, title=title, start_date=start, end_date=end)
+    return EventObject(pguid=pguid, title=title, start_date=start, end_date=end)
+
+
 def _apply_event_actions(
     calendar_service, calendar_guid: str, calendar_tz: ZoneInfo, merge_events: list[MergeEvent], outcome: SyncOutcome
 ) -> None:
@@ -1699,11 +1725,12 @@ def _apply_event_actions(
         if merge_event.action == EventAction.add:
             try:
                 calendar_service.add_event(
-                    event=EventObject(
-                        pguid=calendar_guid,
-                        title=merge_event.title,
-                        start_date=merge_event.start.astimezone(calendar_tz),
-                        end_date=merge_event.end.astimezone(calendar_tz),
+                    event=_event_to_add(
+                        calendar_service,
+                        calendar_guid,
+                        merge_event.title,
+                        merge_event.start.astimezone(calendar_tz),
+                        merge_event.end.astimezone(calendar_tz),
                     )
                 )
                 outcome.added += 1

@@ -9,6 +9,7 @@ CalDAV behaviour -- a field renamed here is a silent no-op sync everywhere else.
 
 import re
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from icalendar import Calendar as ICalendar
@@ -506,3 +507,47 @@ class TestAuthenticateCalDav:
             merge._authenticate_caldav("someone@example.com", "wrong")
 
         assert "401 Unauthorized" in merge._describe_error(caught.value)
+
+
+class TestZeroLengthEvents:
+    """Regression: a source event starting and ending at the same moment failed its calendar every run.
+
+    pyicloud's EventObject refuses start == end. iCloud CalDAV accepts DTEND = DTSTART
+    and serves it back unchanged (checked live 2026-12-15), so CalDAV adds bypass it.
+    """
+
+    MOMENT = datetime(2026, 12, 15, 12, 30, tzinfo=UTC)
+
+    def test_caldav_adds_a_zero_length_event(self):
+        calendar = FakeDavCalendar("https://x/fam/")
+        service = merge.CalDavCalendarService(FakeDavClient([calendar]))
+        event = merge.MergeEvent("[MCP] meet/parat", self.MOMENT, self.MOMENT, None, merge.EventAction.add)
+        outcome = merge.SyncOutcome()
+
+        merge._apply_event_actions(service, "https://x/fam/", ZoneInfo("UTC"), [event], outcome)
+
+        assert outcome.added == 1
+        (vevent,) = ICalendar.from_ical(calendar.saved[0]).walk("VEVENT")
+        assert vevent.decoded("DTSTART") == vevent.decoded("DTEND") == self.MOMENT
+
+    def test_a_zero_length_event_reads_back_as_the_slot_it_was_written_with(self):
+        found = FakeFound("https://x/fam/1.ics", ics_event(start="20261215T123000Z", end="20261215T123000Z"))
+        client = FakeDavClient([FakeDavCalendar("https://x/fam/", found=[found])])
+
+        (event,) = merge.CalDavCalendarService(client).get_events(*WINDOW)
+
+        assert event["startDate"] == event["endDate"] == [0, 2026, 12, 15, 12, 30]
+
+    def test_other_backends_still_get_an_event_object(self):
+        end = datetime(2026, 12, 15, 13, 0, tzinfo=UTC)
+
+        event = merge._event_to_add(object(), "guid", "title", self.MOMENT, end)
+
+        assert isinstance(event, EventObject)
+
+    def test_caldav_still_refuses_an_event_that_ends_before_it_starts(self):
+        service = merge.CalDavCalendarService(FakeDavClient([FakeDavCalendar("https://x/fam/")]))
+        earlier = datetime(2026, 12, 15, 11, 30, tzinfo=UTC)
+
+        with pytest.raises(ValueError, match="must not be after"):
+            merge._event_to_add(service, "https://x/fam/", "title", self.MOMENT, earlier)
