@@ -679,7 +679,7 @@ SMS, the class patch in `_disable_automatic_2fa_requests` is not holding.
 - `python-telegram-bot` (22.8) — behind `TelegramNotifier`. A `Bot` is released with `shutdown()`, never `close()`: `Bot.close` is the Bot API method that closes the bot on the server, and Telegram answers it with 429 for the first ten minutes after launch, which replaces the real error. Not confirmed against a live failure. `Bot.initialize()` calls getMe, and a rejected token raises `InvalidToken` with the token in its message, so `TelegramNotifier._open_bot` replaces it; anything that logs a Telegram error must not print that original.
 - `pyyaml` — behind `YamlHelper`.
 - `uv.lock`: a newer local uv rewrites its `revision` line with no dependency change, and a host running an older uv may not read it. Check `git diff uv.lock` before committing and restore the line. Dependabot's uv does the same on every lockfile PR, and CI passes either way, so check line 2 on `main` before tagging a release.
-- `pyicloud` (2.6.5) — iCloud API (calendar service, HSA2 2FA via trusted-device bridge)
+- `pyicloud` (2.6.5) — iCloud API (calendar service, HSA2 2FA via trusted-device bridge). The exact pin does not stop Dependabot: a grouped update rewrote it to 2026.12.1, which removed the method `_disable_automatic_2fa_requests` patches. Put it back to `==2.6.5` on the branch; moving it needs the 2FA code reworked first.
 - `icalendar` — ICS file parsing
 - `click` — used for interactive 2FA prompts. Declared directly in `pyproject.toml`: it used to arrive transitively via pyicloud, which dropped it in 2.6.5, so `import click` broke the moment that bump was attempted.
 
