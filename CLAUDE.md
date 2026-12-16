@@ -472,6 +472,11 @@ sign in its display name kept it from colliding. A collection that cannot report
 components is kept -- dropping it would hide every calendar on a server that does not
 publish the property, and searching one too many is the cheaper mistake.
 
+**caldav 3.7.0 trims trailing spaces from `SUMMARY` on read.** The merge finds its own events
+by exact title (`event.title == source_tag`), so a source tag ending in a space would never match
+what it wrote and would add a duplicate on every run. None does today (checked 2026-12-16). Keep
+`tag`, `title` and `source` in `config.yaml` free of leading and trailing spaces.
+
 **`destination_calendar` names where the merge writes.** Without it the destination is
 whichever collection the provider returns first, which is nobody's decision: this account
 has several, and CalDAV and the web API need not agree on their order, so the same config
