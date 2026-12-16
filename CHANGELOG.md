@@ -4,6 +4,16 @@ All notable changes to this project will be documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are
 tagged in git.
 
+## [v0.1.20] — 2026-12-16
+
+### Security
+
+- **certifi 2026.10.19** drops the emSign root certificates whose intermediate CA keys were
+  compromised (critical). Every HTTPS call the merge makes trusts this bundle.
+- **urllib3 2.8.0** and **dnspython 2.9.2** fix high-severity alerts in transitive runtime
+  dependencies.
+- **filelock 4.3.0** and **virtualenv 21.14.9** fix alerts in development tooling only.
+
 ## [v0.1.19] — 2026-12-16
 
 ### Fixed
