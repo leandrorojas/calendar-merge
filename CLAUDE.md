@@ -311,6 +311,16 @@ compared with `Content-Length` because `urlretrieve` did and `read` does not; wi
 feed reaches the parser, and only the parser's strictness stands between a partial calendar and
 deleting the missing events from iCloud. What the bound leaves open is in `BACKLOG.md`.
 
+The CalDAV client is bounded the same way (`CALDAV_TIMEOUT_SECONDS`), set explicitly. Without it
+niquests already caps reads at 30 s and writes at 120 s, so this pins the read bound against a
+niquests change and shortens writes; it never removed an unbounded hang. It applies to each
+request, not to the run, so it is soft in the same sense. A timeout must not be swallowed as a
+missing property while listing calendars (`_event_calendars`, `_caldav_calendar_name`): that cost
+each collection the full wait and ended in a misleading "Destination calendar not found". Measured live on 2026-12-16 over
+the real window: the slowest search took 0.6 s and listing the calendars 3.3 s in total, so 30 s
+is about fifty times the slowest request. A timeout is rendered as `timed out` in the failure
+alert too (`_describe_error`), not only in the preflight checks.
+
 **Every run probes its services first, and `--check` runs only that.** The goal is to name a dead
 service in one line instead of a chained download error, and to stop a run that cannot work.
 Telegram unusable does not stop the merge, because it is only the alert channel. The probe waits

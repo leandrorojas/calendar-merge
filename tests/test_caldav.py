@@ -8,6 +8,9 @@ CalDAV behaviour -- a field renamed here is a silent no-op sync everywhere else.
 """
 
 import re
+import socket
+import threading
+import time
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -63,11 +66,15 @@ class FakeDavCalendar:
         self.searched: dict | None = None
 
     def get_supported_components(self):
+        if isinstance(self._components_raises, BaseException):
+            raise self._components_raises
         if self._components_raises:
             raise RuntimeError("server does not publish supported-calendar-component-set")
         return self._components
 
     def get_display_name(self):
+        if isinstance(self._name_raises, BaseException):
+            raise self._name_raises
         if self._name_raises:
             raise RuntimeError("no displayname property")
         return self._name
@@ -497,7 +504,50 @@ class TestAuthenticateCalDav:
         monkeypatch.setattr(merge, "DAVClient", client)
         merge._authenticate_caldav("someone@example.com", "abcd-efgh")
 
-        assert seen == {"url": merge.CALDAV_URL, "username": "someone@example.com", "password": "abcd-efgh"}
+        assert seen == {
+            "url": merge.CALDAV_URL,
+            "username": "someone@example.com",
+            "password": "abcd-efgh",
+            "timeout": merge.CALDAV_TIMEOUT_SECONDS,
+        }
+
+    def test_a_stalled_server_fails_the_run_instead_of_hanging_it(self, monkeypatch, quiet_terminal):
+        """Against a real socket: a fake client cannot show that the timeout is honoured."""
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        stop = threading.Event()
+        received = threading.Event()
+
+        def serve():
+            conn, _ = server.accept()
+            conn.recv(4096)
+            received.set()
+            stop.wait(6)  # bounded, so a regression fails after a few seconds instead of hanging
+            conn.close()
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        monkeypatch.setattr(merge, "CALDAV_URL", f"http://127.0.0.1:{server.getsockname()[1]}/")
+        monkeypatch.setattr(merge, "CALDAV_TIMEOUT_SECONDS", 1)
+        # A configured proxy would take the request away from the local server.
+        monkeypatch.setenv("no_proxy", "127.0.0.1")
+        monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+        started = time.monotonic()
+
+        try:
+            with pytest.raises(RuntimeError, match="Unable to start iCloud CalDAV service") as caught:
+                merge._authenticate_caldav("someone@example.com", "abcd-efgh")
+            elapsed = time.monotonic() - started
+        finally:
+            stop.set()
+            thread.join(timeout=5)
+            server.close()
+
+        # Without these, a connection that failed before reaching the server would pass too.
+        assert received.is_set(), "the request never reached the stalled server"
+        assert merge._is_timeout(caught.value.__cause__), f"not a timeout: {caught.value.__cause__!r}"
+        assert elapsed < 5
 
     def test_a_rejected_password_is_wrapped_with_its_cause(self, monkeypatch, quiet_terminal):
         """The alert must say the CalDAV session failed and why, not just that something did."""
@@ -551,3 +601,25 @@ class TestZeroLengthEvents:
 
         with pytest.raises(ValueError, match="must not be after"):
             merge._event_to_add(service, "https://x/fam/", "title", self.MOMENT, earlier)
+
+
+class TestListingStallsAreTimeouts:
+    """Regression: a stall while listing was swallowed as a missing property.
+
+    Each collection then waited the full timeout, and the run failed with a misleading
+    "Destination calendar not found" naming collection URLs.
+    """
+
+    def test_a_stalled_display_name_reaches_the_caller(self):
+        calendar = FakeDavCalendar("https://x/fam/", name_raises=TimeoutError("read timeout=30"))
+        service = merge.CalDavCalendarService(FakeDavClient([calendar]))
+
+        with pytest.raises(TimeoutError):
+            service.get_calendars()
+
+    def test_a_stalled_component_probe_reaches_the_caller(self):
+        calendar = FakeDavCalendar("https://x/fam/", components_raises=TimeoutError("read timeout=30"))
+        service = merge.CalDavCalendarService(FakeDavClient([calendar]))
+
+        with pytest.raises(TimeoutError):
+            service.get_calendars()
