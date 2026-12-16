@@ -584,6 +584,11 @@ def _describe_error(err: BaseException) -> str:
 
     while cause is not None and len(parts) < ERROR_CAUSE_DEPTH and id(cause) not in seen:
         seen.add(id(cause))
+        if _is_timeout(cause, follow_cause=False):
+            # One spelling, and nothing beneath it: the alert compares causes as text, and a
+            # timeout's own message names connect or read and carries a per-process address.
+            parts.append(TIMED_OUT)
+            break
         detail = _condense(str(cause))
         parts.append(f"{type(cause).__name__}: {detail}" if detail else type(cause).__name__)
         cause = cause.__cause__
@@ -2281,13 +2286,14 @@ class ServiceCheck:
         return self.state in (ServiceState.up, ServiceState.skipped)
 
 
-def _is_timeout(err: object) -> bool:
+def _is_timeout(err: object, *, follow_cause: bool = True) -> bool:
     """Matched by class name rather than by isinstance because the HTTP client under CalDAV,
     niquests, is not a declared dependency and its timeouts are not the builtin one.
 
     The wrapped error counts too: niquests raises a stall while reading the body as
     `ConnectionError(ReadTimeoutError)`, with the timeout in its args rather than its type.
     `__context__` is not followed, for the same reason `_describe_error` skips it.
+    `follow_cause=False` is for a caller that walks `__cause__` itself.
     """
     pending, seen = [err], set()
     while pending:
@@ -2298,7 +2304,8 @@ def _is_timeout(err: object) -> bool:
         if any(klass.__name__ in TIMEOUT_CLASS_NAMES for klass in type(current).__mro__):
             return True
         if isinstance(current, BaseException):
-            pending.extend(x for x in (current.__cause__, *current.args) if isinstance(x, BaseException))
+            cause = current.__cause__ if follow_cause else None
+            pending.extend(x for x in (cause, *current.args) if isinstance(x, BaseException))
     return False
 
 

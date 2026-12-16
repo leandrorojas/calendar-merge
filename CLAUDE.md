@@ -313,7 +313,10 @@ deleting the missing events from iCloud. What the bound leaves open is in `BACKL
 
 The CalDAV client is bounded the same way (`CALDAV_TIMEOUT_SECONDS`): `DAVClient` waits forever
 unless given a `timeout`, so a stalled iCloud would hold a run as the Outlook feed did. It applies
-to each request, not to the run, so it is soft in the same sense.
+to each request, not to the run, so it is soft in the same sense. Measured live on 2026-12-16 over
+the real window: the slowest search took 0.6 s and listing the calendars 3.3 s in total, so 30 s
+is about fifty times the slowest request. A timeout is rendered as `timed out` in the failure
+alert too (`_describe_error`), not only in the preflight checks.
 
 **Every run probes its services first, and `--check` runs only that.** The goal is to name a dead
 service in one line instead of a chained download error, and to stop a run that cannot work.
