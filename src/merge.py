@@ -2280,8 +2280,23 @@ class ServiceCheck:
 
 def _is_timeout(err: object) -> bool:
     """Matched by class name rather than by isinstance because the HTTP client under CalDAV,
-    niquests, is not a declared dependency and its timeouts are not the builtin one."""
-    return any(klass.__name__ in TIMEOUT_CLASS_NAMES for klass in type(err).__mro__)
+    niquests, is not a declared dependency and its timeouts are not the builtin one.
+
+    The wrapped error counts too: niquests raises a stall while reading the body as
+    `ConnectionError(ReadTimeoutError)`, with the timeout in its args rather than its type.
+    `__context__` is not followed, for the same reason `_describe_error` skips it.
+    """
+    pending, seen = [err], set()
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if any(klass.__name__ in TIMEOUT_CLASS_NAMES for klass in type(current).__mro__):
+            return True
+        if isinstance(current, BaseException):
+            pending.extend(x for x in (current.__cause__, *current.args) if isinstance(x, BaseException))
+    return False
 
 
 def _feed_failure(index: int, name: str, err: Exception) -> ServiceCheck:

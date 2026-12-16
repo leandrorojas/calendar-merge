@@ -270,6 +270,32 @@ class TestIsTimeout:
     def test_other_failures_are_not(self, error):
         assert not merge._is_timeout(error)
 
+    def test_a_timeout_wrapped_by_a_body_read_is_recognised(self):
+        """Regression: niquests raises a body-read stall as ConnectionError(ReadTimeoutError)."""
+
+        class ReadTimeoutError(TimeoutError):
+            """Stands in for urllib3's, whose base class is also named TimeoutError."""
+
+        assert merge._is_timeout(ConnectionError(ReadTimeoutError("Read timed out.")))
+
+    def test_a_timeout_given_as_the_cause_is_recognised(self):
+        error = ConnectionError("down")
+        error.__cause__ = ReadTimeout()
+
+        assert merge._is_timeout(error)
+
+    def test_a_timeout_only_in_flight_is_not(self):
+        error = ValueError("unrelated")
+        error.__context__ = ReadTimeout()
+
+        assert not merge._is_timeout(error)
+
+    def test_a_self_referencing_chain_ends(self):
+        error = ConnectionError()
+        error.__cause__ = error
+
+        assert not merge._is_timeout(error)
+
 
 class TestTelegramCheck:
     def test_unconfigured_is_skipped(self, monkeypatch):
