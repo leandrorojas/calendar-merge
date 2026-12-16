@@ -4,6 +4,22 @@ All notable changes to this project will be documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are
 tagged in git.
 
+## [v0.1.21] — 2026-12-16
+
+### Added
+
+- **Every run checks its services first, and `calendar-merge --check` runs only that.**
+  iCloud, Telegram and every feed are checked side by side, each reporting `up`, `down`,
+  `rejected` or `skipped`, so a dead service is named in one line instead of a chained
+  download error. iCloud unusable stops the run before sign-in. A dead feed fails only its
+  own source, and the others still sync. Telegram unusable is only logged, because it is
+  just the alert channel. `--check` merges nothing and exits 1 if any service is unusable.
+
+  Each check waits 30 s, as long as a feed download. A timeout reads `timed out` however it
+  surfaces, and a failure is described by its type, so an outage alerts once rather than on
+  every run. Reports never carry a feed URL or the bot token. On the pyicloud backend iCloud
+  is `skipped`, because signing in there can start a 2FA prompt.
+
 ## [v0.1.20] — 2026-12-16
 
 ### Security
